@@ -103,10 +103,23 @@ def verify(repo):
         require(sha(s)==data['digest'],'Edited report')
         return s
     body=issue()
-    edits=changes(files,body)
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import outcomes
+    literal_mode=re.search(r'(?im)^[ \t]*(?:[-*] )?(?:replace|change|rename) [\x60"]',body)
+    trial=['docker','run','--rm','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--pids-limit','32','--read-only','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/outcomes.py','simulate']
+    checks=[]
+    if literal_mode:edits=changes(files,body)
+    elif 'index.html' in files:edits=outcomes.site(files['index.html'],body)
+    else:
+        edits=outcomes.pdf(files,body)
+        checks=sorted(outcomes.flags(body))
+        run(*trial)
+        for flag in checks:
+            require(subprocess.run([*trial,flag],timeout=45).returncode==1,'Failure not reproduced')
     require(all(files[p]!=v for p,v in edits.items()),'Empty repair')
     for path,src in edits.items():Path(path).write_text(src,encoding='utf8')
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','256m','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/forge19.py','test',repo)
+    if checks:run(*trial,*checks)
     require(issue()==body and api('git/ref/heads/main')['object']['sha']==base,'Inputs changed')
     branch='forge19/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]
     run('git','switch','-c',branch)
@@ -114,10 +127,12 @@ def verify(repo):
     run('git','-c','user.name=Forge','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Resolve #'+num)
     head=run('git','rev-parse','HEAD')
     run('git','push','origin','HEAD:refs/heads/'+branch)
-    url=run('gh','pr','create','--base','main','--head',branch,'--title','Resolve #'+num,'--body','Closes #'+num+'\n\nVerified exact replacements and repository checks in an isolated container.')
+    url=run('gh','pr','create','--base','main','--head',branch,'--title','Resolve #'+num,'--body','Closes #'+num+'\n\nVerified owner requirements and repository checks in an isolated container.')
     key='pulls/'+url.split('/')[-1]
     pr=api(key)
     require(pr['base']['sha']==base and pr['head']['sha']==head and issue()==body and {f['filename'] for f in api(key+'/files')}==set(edits),'Scope changed')
+    run('git','fetch','origin','refs/pull/'+key.split('/')[-1]+'/head')
+    require(run('git','rev-parse','FETCH_HEAD')==head and api('git/ref/heads/main')['object']['sha']==base and issue()==body,'Stale PR')
     merged=api(key+'/merge','-X','PUT','-f','merge_method=squash','-f','sha='+head)
     require(merged['merged'] and api(key)['merged'],'Merge failed')
     print('Merged',url,merged['sha'])
