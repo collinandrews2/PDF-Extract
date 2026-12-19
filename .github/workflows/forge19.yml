@@ -1,0 +1,41 @@
+name: Forge repository checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['forge19/proposals/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: forge19-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && 'main' || github.sha }}
+          persist-credentials: false
+      - run: python3 -I -B .github/forge19.py test "$GITHUB_REPOSITORY"
+  resolve:
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          python3 -I -B .github/forge19.py verify
