@@ -82,6 +82,10 @@ def selftest(repo):
         except ValueError:continue
         raise ValueError('Rejected case passed')
     checks(repo)
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import regressions
+    regressions.demo()
+    regressions.replay({p:Path(p).read_text(encoding='utf8') for p in SITES[repo]})
 def verify(repo):
     files={p:Path(p).read_text(encoding='utf8') for p in SITES[repo]}
     base=run('git','rev-parse','HEAD')
@@ -116,7 +120,17 @@ def verify(repo):
         run(*trial)
         for flag in checks:
             require(subprocess.run([*trial,flag],timeout=45).returncode==1,'Failure not reproduced')
+    import regressions
+    kind='literal' if literal_mode else 'navigation' if 'index.html' in files else 'pdf'
+    tests=regressions.generate(body,files,edits,kind)
+    if kind!='pdf':
+        for t in tests:
+            require(not regressions.check(t,files) and regressions.check(t,{**files,**edits}),'No failing requirement')
+    target=Path('.github/forge-regressions')/(num+'.json')
+    if target.exists() or target.is_symlink() or target.resolve()!=Path.cwd()/target:raise ValueError('Unsafe or existing test path')
+    target.parent.mkdir(exist_ok=True)
     require(all(files[p]!=v for p,v in edits.items()),'Empty repair')
+    edits[target.as_posix()]=json.dumps(tests,indent=2)+'\n'
     for path,src in edits.items():Path(path).write_text(src,encoding='utf8')
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','256m','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/forge19.py','test',repo)
     if checks:run(*trial,*checks)
@@ -127,7 +141,7 @@ def verify(repo):
     run('git','-c','user.name=Forge','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Resolve #'+num)
     head=run('git','rev-parse','HEAD')
     run('git','push','origin','HEAD:refs/heads/'+branch)
-    url=run('gh','pr','create','--base','main','--head',branch,'--title','Resolve #'+num,'--body','Closes #'+num+'\n\nVerified owner requirements and repository checks in an isolated container.')
+    url=run('gh','pr','create','--base','main','--head',branch,'--title','Resolve #'+num,'--body','Closes #'+num+'\n\nGenerated persistent regression checks and verified the repair in an isolated container.')
     key='pulls/'+url.split('/')[-1]
     pr=api(key)
     require(pr['base']['sha']==base and pr['head']['sha']==head and issue()==body and {f['filename'] for f in api(key+'/files')}==set(edits),'Scope changed')
