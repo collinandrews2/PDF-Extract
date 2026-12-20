@@ -135,13 +135,14 @@ def verify(repo):
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','256m','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/forge19.py','test',repo)
     if checks:run(*trial,*checks)
     require(issue()==body and api('git/ref/heads/main')['object']['sha']==base,'Inputs changed')
-    branch='forge19/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]
+    branch='forge19/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
     run('git','switch','-c',branch)
     run('git','add','--',*edits)
     run('git','-c','user.name=Forge','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Resolve #'+num)
     head=run('git','rev-parse','HEAD')
     run('git','push','origin','HEAD:refs/heads/'+branch)
-    url=run('gh','pr','create','--base','main','--head',branch,'--title','Resolve #'+num,'--body','Closes #'+num+'\n\nGenerated persistent regression checks and verified the repair in an isolated container.')
+    from forge_app import open_verified
+    url=open_verified(repo,branch,head,'Resolve #'+num,'Closes #'+num+'\n\nVerified the repair and generated regressions in isolation.','forge19.yml',{'check'},api)
     key='pulls/'+url.split('/')[-1]
     pr=api(key)
     require(pr['base']['sha']==base and pr['head']['sha']==head and issue()==body and {f['filename'] for f in api(key+'/files')}==set(edits),'Scope changed')

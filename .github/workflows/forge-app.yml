@@ -1,0 +1,25 @@
+name: Verify Forge App
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Mint a single-repository PR token
+        id: forgeapp
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ secrets.FORGE_APP_ID }}
+          private-key: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - name: Confirm repository scope and API access
+        env:
+          GH_TOKEN: ${{ steps.forgeapp.outputs.token }}
+        run: |
+          set -eu
+          test "$(gh api installation/repositories --jq '.total_count')" = 1
+          test "$(gh api installation/repositories --jq '.repositories[0].full_name')" = "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/pulls?per_page=1" --silent
