@@ -30,12 +30,21 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
+      - name: Mint a single-repository PR token
+        id: forgeapp
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ secrets.FORGE_APP_ID }}
+          private-key: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
       - env:
+          FORGE_PR_TOKEN: ${{ steps.forgeapp.outputs.token }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh auth setup-git
