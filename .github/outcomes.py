@@ -117,7 +117,7 @@ def simulate(required,samples=()):
             need(process(Path('sample.PDF'))['data']==['usable'],'Lost valid PDF')
     if 'tables' in required:
         from contextlib import nullcontext
-        modules['pandas'].DataFrame=lambda rows,columns=None:(columns,rows)
+        modules['pandas'].DataFrame=lambda rows,columns=None:rows if columns is None else (columns,rows)
         header=['id','name']
         for k,pad in [(1,1)]+[(s['gap'],s['spaces']) for s in samples if s['op']=='table_sample']:
             need(type(k)==type(pad)==int and 1<=k<=8 and 1<=pad<=6,'Sample bounds')
@@ -143,6 +143,8 @@ def demo(repo):
     if repo.endswith('PDF-Extract'):
         import tempfile,shutil,os,subprocess
         simulate(set())
+        if 'for row in table[1:] for cell in row' in Path('extract.py').read_text():
+            simulate({'tables','blank','trim'},[dict(op='ocr_sample',gap=3,spaces=2),dict(op='table_sample',gap=2,spaces=1)])
         paths=['extract.py','main.py']
         files={p:Path(p).read_text() for p in paths}
         if 'if not text.strip():' in files['extract.py'] or 'if tables else None' in files['main.py'] or 'image_to_string(image).strip()' in files['extract.py']:return
