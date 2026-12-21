@@ -43,6 +43,7 @@ jobs:
           app-id: ${{ secrets.FORGE_APP_ID }}
           private-key: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
           permission-pull-requests: write
+          permission-contents: read
       - env:
           FORGE_PR_TOKEN: ${{ steps.forgeapp.outputs.token }}
           GH_TOKEN: ${{ github.token }}

@@ -15,6 +15,7 @@ jobs:
           app-id: ${{ secrets.FORGE_APP_ID }}
           private-key: ${{ secrets.FORGE_APP_PRIVATE_KEY }}
           permission-pull-requests: write
+          permission-contents: read
       - name: Confirm repository scope and API access
         env:
           GH_TOKEN: ${{ steps.forgeapp.outputs.token }}
@@ -23,3 +24,4 @@ jobs:
           test "$(gh api installation/repositories --jq '.total_count')" = 1
           test "$(gh api installation/repositories --jq '.repositories[0].full_name')" = "$GITHUB_REPOSITORY"
           gh api "repos/$GITHUB_REPOSITORY/pulls?per_page=1" --silent
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --silent
