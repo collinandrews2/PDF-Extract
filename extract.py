@@ -55,7 +55,9 @@ def extract_scanned_pdf(file_path):
         ocr_results = []
         for i, image in enumerate(images):
             # Run local Tesseract OCR
-            text = pytesseract.image_to_string(image)
+            text = pytesseract.image_to_string(image).strip()
+            if not text.strip():
+                continue
             ocr_results.append({
                 "Page": i + 1,
                 "OCR_Text": text
@@ -65,7 +67,7 @@ def extract_scanned_pdf(file_path):
         
         # Note: If structural table extraction from scanned PDFs is required later,
         # integrating `img2table` with Tesseract here is recommended.
-        return [pd.DataFrame(ocr_results)]
+        return [pd.DataFrame(ocr_results)] if ocr_results else []
         
     except Exception as e:
         logging.error(f"OCR failed for {file_path}. Ensure Tesseract is installed locally: {e}")
