@@ -20,7 +20,11 @@ def cases(rows,kind,files,tests):
     extra=[]
     for row in rows:
         if type(row)!=list or any(type(i)!=int or abs(i)>100000 for i in row):raise ValueError('Invalid agent input')
-        if kind=='pdf' and len(row)==2 and {'op':'tables'} in tests:
+        if kind=='pdf' and len(row)==2 and {'op':'csv'} in tests:
+            case={'op':'csv_sample','gap':1+abs(row[0])%8,'spaces':1+abs(row[1])%6}
+        elif kind=='navigation' and len(row)==1 and {'op':'motion'} in tests:
+            case={'op':'motion_sample','effect':['animation','transition','scroll-behavior'][abs(row[0])%3]}
+        elif kind=='pdf' and len(row)==2 and {'op':'tables'} in tests:
             case={'op':'table_sample','gap':1+abs(row[0])%8,'spaces':1+abs(row[1])%6}
         elif kind=='navigation' and len(row)==1 and {'op':'skip'} in tests:
             import outcomes
