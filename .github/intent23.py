@@ -20,7 +20,14 @@ def cases(rows,kind,files,tests):
     extra=[]
     for row in rows:
         if type(row)!=list or any(type(i)!=int or abs(i)>100000 for i in row):raise ValueError('Invalid agent input')
-        if kind=='pdf' and len(row)==2 and any(t['op'] in ('blank','trim') for t in tests):
+        if kind=='pdf' and len(row)==2 and {'op':'tables'} in tests:
+            case={'op':'table_sample','gap':1+abs(row[0])%8,'spaces':1+abs(row[1])%6}
+        elif kind=='navigation' and len(row)==1 and {'op':'skip'} in tests:
+            import outcomes
+            links=outcomes.Links(files['index.html']).links
+            index=abs(row[0])%len(links)
+            case={'op':'skip_order','index':index+1,'href':links[index][0]['href']}
+        elif kind=='pdf' and len(row)==2 and any(t['op'] in ('blank','trim') for t in tests):
             case={'op':'ocr_sample','gap':1+abs(row[0])%8,'spaces':1+abs(row[1])%6}
         elif kind=='navigation' and len(row)==1 and {'op':'rel'} in tests:
             import outcomes
