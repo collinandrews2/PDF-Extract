@@ -1,0 +1,16 @@
+[
+  {
+    "op": "blank"
+  },
+  {
+    "op": "empty"
+  },
+  {
+    "op": "trim"
+  },
+  {
+    "op": "ocr_sample",
+    "gap": 2,
+    "spaces": 2
+  }
+]

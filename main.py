@@ -38,11 +38,11 @@ def process_document(file_path: Path):
             if doc_type == "born_digital":
                 logging.info(f"Extracting native tables from {file_path.name}")
                 tables = extract_pdf_tables(file_str)
-                return {"file": file_path.name, "type": "pdf_digital", "data": tables}
+                return {"file": file_path.name, "type": "pdf_digital", "data": tables} if tables else None
             else:
                 logging.info(f"{file_path.name} is scanned. Routing to local OCR engine.")
                 ocr_data = extract_scanned_pdf(file_str)
-                return {"file": file_path.name, "type": "pdf_scanned", "data": ocr_data}
+                return {"file": file_path.name, "type": "pdf_scanned", "data": ocr_data} if ocr_data else None
     except Exception as e:
         logging.error(f"Error processing {file_path.name}: {e}")
         return None
