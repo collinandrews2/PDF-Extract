@@ -11,6 +11,8 @@ def generate(body,files,edits,kind):
         for old,new in re.findall(r'(?im)^[ \t]*(?:[-*] )?(?:replace|change|rename) [\x60"]([^\x60"\n]+)[\x60"] (?:to|with) [\x60"]([^\x60"\n]+)[\x60"]\.?[ \t]*$',body):
             p,=[p for p in edits if old in files[p]]
             tests.append(dict(op='text',path=p,old=old,new=new,count=files[p].count(new)+1))
+    elif kind=='navigation' and outcomes.motion(body):
+        tests=[dict(op='motion')]
     elif kind=='navigation' and outcomes.skip_requested(body):
         tests=[dict(op='skip')]
     elif kind=='navigation':
@@ -23,6 +25,14 @@ def generate(body,files,edits,kind):
     return tests
 def check(t,files):
     op=t['op']
+    if op in ('motion','motion_sample'):
+        src=files['index.html']
+        before,marker,rest=src.partition('@media (prefers-reduced-motion: reduce)')
+        block=rest.partition('</style>')[0]
+        if not marker:return False
+        if op=='motion_sample':
+            return t['effect'] in ('animation','transition','scroll-behavior') and t['effect']+':' in before and t['effect']+':' in block
+        return all(part in block for part in ('html { scroll-behavior: auto; }','animation: none !important;', 'transition: none !important;'))
     if op=='text':
         src=files[t['path']]
         return t['old'] not in src and src.count(t['new'])>=t['count']
@@ -52,8 +62,8 @@ def replay(files):
     for p in sorted(Path('.github/forge-regressions').glob('*.json')):
         for test in json.loads(p.read_text(encoding='utf8')):
             count+=1
-            if test['op'] in ('ocr_sample','table_sample'):samples.append(test)
-            elif test['op'] in {'blank','trim','empty','tables'}:
+            if test['op'] in ('ocr_sample','table_sample','csv_sample'):samples.append(test)
+            elif test['op'] in {'blank','trim','empty','tables','csv'}:
                 require('extract.py' in files,'Unexpected pipeline test')
                 flags.add(test['op'])
             else:require(check(test,files),'Regression in '+p.name)

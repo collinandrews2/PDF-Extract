@@ -12,6 +12,7 @@ def flags(body):
     if re.search('blank|empty',low) and re.search('ocr|page',low) and re.search(r'\b(skip|ignore|omit|exclude|discard)\b',low):found.add('blank')
     if 'pdf' in low and re.search('empty|no results|no tables',low) and re.search(r'\b(fail|reject|unsuccessful|failure|none)\b',low):found.add('empty')
     if re.search(r'\b(?:skip|ignore|omit|drop|discard)\b',low) and 'table' in low and 'header' in low and 'blank' in low and 'native' in low:found.add('tables')
+    if 'csv' in low and 'header' in low and 'whitespace' in low and re.search(r'\b(reject|fail|skip|ignore)\b',low):found.add('csv')
     return found
 def pdf(files,body):
     required=flags(body);need(required,'No reliable PDF reproduction')
@@ -21,6 +22,9 @@ def pdf(files,body):
         need(src.count(original)==1,'Ambiguous edit')
         out[path]=src.replace(original,replacement)
         ast.parse(out[path])
+    if 'csv' in required:
+        read="data = pd.read_csv(file_path)"
+        edit("extract.py",read,read+"\n        if data.empty or not any(pd.notna(value) and str(value).strip() for row in data.itertuples(index=False, name=None) for value in row):\n            return None")
     if 'tables' in required:
         edit('extract.py','if table:', 'if table and any(cell is not None and str(cell).strip() for row in table[1:] for cell in row):')
     if required & {'trim','blank'}:
@@ -54,7 +58,17 @@ class Links(HTMLParser):
         if tag=='a':self.active=False
 def skip_requested(body):
     return all(re.search(pattern,body,re.I) for pattern in (r'\b(?:add|provide|include)\b',r'\bskip (?:to (?:the )?main (?:content )?)?link\b',r'\bmain\b',r'\bkeyboard\b'))
+def motion(body):
+    return all(re.search(p,body,re.I) for p in ('reduced.motion','smooth scroll','animation','transition',r'\b(honor|respect|disable|stop|disabling)\b'))
 def site(src,body):
+    if motion(body):
+        need(src.count('</style>')==1 and 'prefers-reduced-motion' not in src,'Ambiguous motion rule')
+        block="""  @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  """
+        return {'index.html':src.replace('</style>',block+'</style>')}
     if skip_requested(body):
         need(src.count('<body>')==src.count('<main class="container">')==src.count('</style>')==1 and 'skip-link' not in src and 'main-content' not in src,'Ambiguous document')
         style="""    .skip-link { position: fixed; top: 0; left: 1rem; z-index: 9999; padding: 1rem; background: white; color: #102040; transform: translateY(-150%); }
@@ -107,6 +121,17 @@ def simulate(required,samples=()):
         need([r['Page'] for r in rows]==[1,3],'Blank OCR page')
         images[:]=['\n',' ']
         need(scan('blank.pdf')==[],'Blank document')
+    if 'csv' in required:
+        pd=modules['pandas']
+        pd.notna=lambda v:v is not None and v==v
+        for count,padding in [(1,2)]+[(s['gap'],s['spaces']) for s in samples if s['op']=='csv_sample']:
+            need(type(count)==type(padding)==int and 1<=count<=8 and 1<=padding<=6,'Invalid CSV sample')
+            blank=[(' \t'*padding,None,float('nan'))]*count
+            for cells,valid in [([],False),(blank,False),(blank+[(0,None,None)],True),([(' A ',1,2)],True)]:
+                frame=types.SimpleNamespace(empty=not cells,itertuples=lambda index,name:iter(cells))
+                pd.read_csv=lambda path:frame
+                actual=app['process_document'](Path('data.CSV'))
+                need((actual is not None and actual['data'][0] is frame) if valid else actual is None,'CSV validity or preservation')
     if 'empty' in required:
         process=app['process_document']
         for typ,fn in [('scanned','extract_scanned_pdf'),('born_digital','extract_pdf_tables')]:
@@ -128,7 +153,7 @@ def simulate(required,samples=()):
             modules['pdfplumber'].open=lambda path:nullcontext(types.SimpleNamespace(pages=[page]))
             need(extract['extract_pdf_tables']('native.pdf')==[(header,valid),(header,[['x','y']])],'Blank native table or data loss')
     for case in samples:
-        if case['op']=='table_sample':continue
+        if case['op'] in ('table_sample','csv_sample'):continue
         k,pad=case['gap'],case['spaces']
         need(type(k)==type(pad)==int and 1<=k<=8 and 1<=pad<=6,'Invalid sample')
         space='\t '*pad
