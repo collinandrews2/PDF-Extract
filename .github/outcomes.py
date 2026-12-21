@@ -73,7 +73,7 @@ def site(src,body):
     for label,target in links:need(any(s.strip()==label and a.get('href')==target for a,t,s in final.links),'Target check')
     if rel:need(all({'noopener','noreferrer'}<=set(a.get('rel','').split()) for a,t,s in final.links if a.get('target')=='_blank'),'Missing rel')
     return {'index.html':out}
-def simulate(required):
+def simulate(required,samples=()):
     modules={}
     for name in ['pytesseract','pdfplumber','pdf2image','pandas','layer_check','ingestion']:
         modules[name]=sys.modules[name]=types.ModuleType(name)
@@ -103,6 +103,15 @@ def simulate(required):
             need(process(Path('sample.PDF')) is None,'Empty PDF must fail')
             process.__globals__[fn]=lambda path:['usable']
             need(process(Path('sample.PDF'))['data']==['usable'],'Lost valid PDF')
+    for case in samples:
+        k,pad=case['gap'],case['spaces']
+        need(type(k)==type(pad)==int and 1<=k<=8 and 1<=pad<=6,'Invalid sample')
+        space='\t '*pad
+        raw=space+'North  Bay'+space
+        images[:]=[raw]+[space]*k+['Last']
+        rows=scan('pages.pdf')[0]
+        need(rows[0]['OCR_Text']==('North  Bay' if 'trim' in required else raw),'Outer padding or internal spaces')
+        need([v['Page'] for v in rows]==([1,k+2] if 'blank' in required else list(range(1,k+3))),'Page provenance')
     print('Pipeline checks passed')
 
 def demo(repo):
