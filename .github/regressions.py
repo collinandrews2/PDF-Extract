@@ -11,6 +11,8 @@ def generate(body,files,edits,kind):
         for old,new in re.findall(r'(?im)^[ \t]*(?:[-*] )?(?:replace|change|rename) [\x60"]([^\x60"\n]+)[\x60"] (?:to|with) [\x60"]([^\x60"\n]+)[\x60"]\.?[ \t]*$',body):
             p,=[p for p in edits if old in files[p]]
             tests.append(dict(op='text',path=p,old=old,new=new,count=files[p].count(new)+1))
+    elif kind=='navigation' and outcomes.skip_requested(body):
+        tests=[dict(op='skip')]
     elif kind=='navigation':
         for label,anchor in re.findall(r'(?i)(?:link|button)\s+["\x60]([^"\x60\n]{1,90})["\x60]\s+(?:should |must )?(?:point|go|link|scroll) to ["\x60]?(#[a-zA-Z][\w-]*)',body):
             tests.append(dict(op='anchor',label=label,target=anchor))
@@ -24,6 +26,17 @@ def check(t,files):
     if op=='text':
         src=files[t['path']]
         return t['old'] not in src and src.count(t['new'])>=t['count']
+    if op in ('skip','skip_order'):
+        src=files['index.html']
+        page=outcomes.Links(src)
+        if not page.links or page.links[0][0].get('href')!='#main-content':return False
+        if op=='skip_order':
+            i=t['index']
+            return 0<i<len(page.links) and page.links[i][0].get('href')==t['href']
+        return (page.ids.count('main-content')==1 and page.links[0][2].strip()=='Skip to main content'
+                and re.search(r'<body>\s*<a class="skip-link"',src) is not None
+                and '<main class="container" id="main-content" tabindex="-1">' in src
+                and '.skip-link:focus { transform: translateY(0)' in src)
     if op=='anchor':
         page=outcomes.Links(files['index.html'])
         return page.ids.count(t['target'][1:])==1 and [a.get('href') for a,_,label in page.links if label.strip()==t['label']]==[t['target']]
@@ -39,8 +52,8 @@ def replay(files):
     for p in sorted(Path('.github/forge-regressions').glob('*.json')):
         for test in json.loads(p.read_text(encoding='utf8')):
             count+=1
-            if test['op']=='ocr_sample':samples.append(test)
-            elif test['op'] in {'blank','trim','empty'}:
+            if test['op'] in ('ocr_sample','table_sample'):samples.append(test)
+            elif test['op'] in {'blank','trim','empty','tables'}:
                 require('extract.py' in files,'Unexpected pipeline test')
                 flags.add(test['op'])
             else:require(check(test,files),'Regression in '+p.name)

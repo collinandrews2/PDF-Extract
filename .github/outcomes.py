@@ -11,6 +11,7 @@ def flags(body):
     if 'ocr' in low and re.search('trim|strip|remove surrounding',low) and re.search('whitespace|spaces|line break',low):found.add('trim')
     if re.search('blank|empty',low) and re.search('ocr|page',low) and re.search(r'\b(skip|ignore|omit|exclude|discard)\b',low):found.add('blank')
     if 'pdf' in low and re.search('empty|no results|no tables',low) and re.search(r'\b(fail|reject|unsuccessful|failure|none)\b',low):found.add('empty')
+    if re.search(r'\b(?:skip|ignore|omit|drop|discard)\b',low) and 'table' in low and 'header' in low and 'blank' in low and 'native' in low:found.add('tables')
     return found
 def pdf(files,body):
     required=flags(body);need(required,'No reliable PDF reproduction')
@@ -20,6 +21,8 @@ def pdf(files,body):
         need(src.count(original)==1,'Ambiguous edit')
         out[path]=src.replace(original,replacement)
         ast.parse(out[path])
+    if 'tables' in required:
+        edit('extract.py','if table:', 'if table and any(cell is not None and str(cell).strip() for row in table[1:] for cell in row):')
     if required & {'trim','blank'}:
         text='text = pytesseract.image_to_string(image)'
         revised=text+('.strip()' if 'trim' in required else '')
@@ -49,7 +52,16 @@ class Links(HTMLParser):
         if self.active:self.links[-1][2]+=text
     def handle_endtag(self,tag):
         if tag=='a':self.active=False
+def skip_requested(body):
+    return all(re.search(pattern,body,re.I) for pattern in (r'\b(?:add|provide|include)\b',r'\bskip (?:to (?:the )?main (?:content )?)?link\b',r'\bmain\b',r'\bkeyboard\b'))
 def site(src,body):
+    if skip_requested(body):
+        need(src.count('<body>')==src.count('<main class="container">')==src.count('</style>')==1 and 'skip-link' not in src and 'main-content' not in src,'Ambiguous document')
+        style="""    .skip-link { position: fixed; top: 0; left: 1rem; z-index: 9999; padding: 1rem; background: white; color: #102040; transform: translateY(-150%); }
+    .skip-link:focus { transform: translateY(0); outline: 3px solid #265cff; }
+  """
+        src=src.replace('</style>',style+'</style>').replace('<body>','<body>\n  <a class="skip-link" href="#main-content">Skip to main content</a>')
+        return {'index.html':src.replace('<main class="container">','<main class="container" id="main-content" tabindex="-1">')}
     need(not re.search(r"\b(never|avoid|unless|instead|except|without|don't|do not|shouldn't)\b",body,re.I),'Ambiguous')
     page=Links(src);out=src
     rel=bool(re.search('new tab|_blank',body,re.I) and re.search('noopener|noreferrer',body,re.I))
@@ -103,7 +115,20 @@ def simulate(required,samples=()):
             need(process(Path('sample.PDF')) is None,'Empty PDF must fail')
             process.__globals__[fn]=lambda path:['usable']
             need(process(Path('sample.PDF'))['data']==['usable'],'Lost valid PDF')
+    if 'tables' in required:
+        from contextlib import nullcontext
+        modules['pandas'].DataFrame=lambda rows,columns=None:(columns,rows)
+        header=['id','name']
+        for k,pad in [(1,1)]+[(s['gap'],s['spaces']) for s in samples if s['op']=='table_sample']:
+            need(type(k)==type(pad)==int and 1<=k<=8 and 1<=pad<=6,'Sample bounds')
+            blanks=[[None,'  '*pad] for _ in range(k)]
+            valid=[*blanks,[0,None]]
+            tables=[[],[header],[header,*blanks],[header,*valid],[header,['x','y']]]
+            page=types.SimpleNamespace(extract_tables=lambda:tables)
+            modules['pdfplumber'].open=lambda path:nullcontext(types.SimpleNamespace(pages=[page]))
+            need(extract['extract_pdf_tables']('native.pdf')==[(header,valid),(header,[['x','y']])],'Blank native table or data loss')
     for case in samples:
+        if case['op']=='table_sample':continue
         k,pad=case['gap'],case['spaces']
         need(type(k)==type(pad)==int and 1<=k<=8 and 1<=pad<=6,'Invalid sample')
         space='\t '*pad

@@ -128,9 +128,9 @@ def verify(repo):
     kind='literal' if literal_mode else 'navigation' if 'index.html' in files else 'pdf'
     tests=regressions.generate(body,files,edits,kind)
     extras=intent23.cases(data.get('samples',[]),kind,files,tests)
-    if any(t['op'] in ('rel','trim','blank') for t in tests) and not extras:raise ValueError('Missing agent tests')
+    if any(t['op'] in ('rel','trim','blank','tables','skip') for t in tests) and not extras:raise ValueError('Missing agent tests')
     tests.extend(extras)
-    print('AGENT23',kind,len(extras),'additional regressions',flush=True)
+    print('AGENT24',kind,len(extras),'additional regressions',flush=True)
     if kind!='pdf':
         for t in tests:
             require(not regressions.check(t,files) and regressions.check(t,{**files,**edits}),'No failing requirement')
@@ -143,7 +143,7 @@ def verify(repo):
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','256m','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/forge19.py','test',repo)
     if checks:run(*trial,*checks)
     require(issue()==original and api('git/ref/heads/main')['object']['sha']==base,'Inputs changed')
-    branch='forge23/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+    branch='forge24/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
     run('git','switch','-c',branch)
     run('git','add','--',*edits)
     run('git','-c','user.name=Forge','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Resolve #'+num)
