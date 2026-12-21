@@ -27,20 +27,25 @@ def check(t,files):
     if op=='anchor':
         page=outcomes.Links(files['index.html'])
         return page.ids.count(t['target'][1:])==1 and [a.get('href') for a,_,label in page.links if label.strip()==t['label']]==[t['target']]
+    if op=='destination':
+        links=[a for a,_,_ in outcomes.Links(files['index.html']).links if a.get('href')==t['url'] and a.get('target')=='_blank']
+        return bool(links) and all({'noopener','noreferrer'}<=set(a.get('rel','').split()) for a in links)
     if op=='rel':
         links=[a for a,_,_ in outcomes.Links(files['index.html']).links if a.get('target')=='_blank']
         return bool(links) and all({'noopener','noreferrer'}<=set(a.get('rel','').split()) for a in links)
     raise ValueError('Unknown assertion')
 def replay(files):
-    flags=set();count=0
+    flags=set();count=0;samples=[]
     for p in sorted(Path('.github/forge-regressions').glob('*.json')):
         for test in json.loads(p.read_text(encoding='utf8')):
             count+=1
-            if test['op'] in {'blank','trim','empty'}:
+            if test['op']=='ocr_sample':samples.append(test)
+            elif test['op'] in {'blank','trim','empty'}:
                 require('extract.py' in files,'Unexpected pipeline test')
                 flags.add(test['op'])
             else:require(check(test,files),'Regression in '+p.name)
-    if flags:outcomes.simulate(flags)
+    if samples and not flags:raise ValueError('Missing OCR expectations')
+    if flags:outcomes.simulate(flags,samples)
     print('Replayed',count,'generated checks')
 def demo():
     files={'index.html':'<a href="#old">Work</a><section id="new"></section>'}

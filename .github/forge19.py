@@ -85,6 +85,8 @@ def selftest(repo):
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     import regressions
     regressions.demo()
+    import intent23
+    intent23.demo(repo)
     regressions.replay({p:Path(p).read_text(encoding='utf8') for p in SITES[repo]})
 def verify(repo):
     files={p:Path(p).read_text(encoding='utf8') for p in SITES[repo]}
@@ -106,10 +108,12 @@ def verify(repo):
         s=item['title']+'\n'+(item['body'] or '')
         require(sha(s)==data['digest'],'Edited report')
         return s
-    body=issue()
+    original=issue()
+    body=original
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    import outcomes
+    import outcomes,intent23
     literal_mode=re.search(r'(?im)^[ \t]*(?:[-*] )?(?:replace|change|rename) [\x60"]',body)
+    if not literal_mode:body=intent23.parse(repo,original)
     trial=['docker','run','--rm','--network','none','--cap-drop','ALL','--security-opt','no-new-privileges','--memory','256m','--pids-limit','32','--read-only','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/outcomes.py','simulate']
     checks=[]
     if literal_mode:edits=changes(files,body)
@@ -123,6 +127,10 @@ def verify(repo):
     import regressions
     kind='literal' if literal_mode else 'navigation' if 'index.html' in files else 'pdf'
     tests=regressions.generate(body,files,edits,kind)
+    extras=intent23.cases(data.get('samples',[]),kind,files,tests)
+    if any(t['op'] in ('rel','trim','blank') for t in tests) and not extras:raise ValueError('Missing agent tests')
+    tests.extend(extras)
+    print('AGENT23',kind,len(extras),'additional regressions',flush=True)
     if kind!='pdf':
         for t in tests:
             require(not regressions.check(t,files) and regressions.check(t,{**files,**edits}),'No failing requirement')
@@ -134,8 +142,8 @@ def verify(repo):
     for path,src in edits.items():Path(path).write_text(src,encoding='utf8')
     run('docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges','--pids-limit','32','--memory','256m','-v',str(Path.cwd())+':/app:ro','-w','/app','python:3.13-slim','python','-I','-B','.github/forge19.py','test',repo)
     if checks:run(*trial,*checks)
-    require(issue()==body and api('git/ref/heads/main')['object']['sha']==base,'Inputs changed')
-    branch='forge19/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
+    require(issue()==original and api('git/ref/heads/main')['object']['sha']==base,'Inputs changed')
+    branch='forge23/fix-'+num+'-'+base[:10]+'-'+data['digest'][:8]+'-'+os.environ['GITHUB_RUN_ID']+'-'+os.environ['GITHUB_RUN_ATTEMPT']
     run('git','switch','-c',branch)
     run('git','add','--',*edits)
     run('git','-c','user.name=Forge','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-m','Resolve #'+num)
@@ -145,9 +153,9 @@ def verify(repo):
     url=open_verified(repo,branch,head,'Resolve #'+num,'Closes #'+num+'\n\nVerified the repair and generated regressions in isolation.','forge19.yml',{'check'},api)
     key='pulls/'+url.split('/')[-1]
     pr=api(key)
-    require(pr['base']['sha']==base and pr['head']['sha']==head and issue()==body and {f['filename'] for f in api(key+'/files')}==set(edits),'Scope changed')
+    require(pr['base']['sha']==base and pr['head']['sha']==head and issue()==original and {f['filename'] for f in api(key+'/files')}==set(edits),'Scope changed')
     run('git','fetch','origin','refs/pull/'+key.split('/')[-1]+'/head')
-    require(run('git','rev-parse','FETCH_HEAD')==head and api('git/ref/heads/main')['object']['sha']==base and issue()==body,'Stale PR')
+    require(run('git','rev-parse','FETCH_HEAD')==head and api('git/ref/heads/main')['object']['sha']==base and issue()==original,'Stale PR')
     merged=api(key+'/merge','-X','PUT','-f','merge_method=squash','-f','sha='+head)
     require(merged['merged'] and api(key)['merged'],'Merge failed')
     print('Merged',url,merged['sha'])
