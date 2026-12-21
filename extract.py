@@ -35,7 +35,7 @@ def extract_pdf_tables(file_path):
         with pdfplumber.open(file_path) as pdf:
             for page in pdf.pages:
                 for table in page.extract_tables():
-                    if table:
+                    if table and any(cell is not None and str(cell).strip() for row in table[1:] for cell in row):
                         df = pd.DataFrame(table[1:], columns=table[0])
                         tables.append(df)
         logging.info(f"Tables successfully extracted from {file_path}")

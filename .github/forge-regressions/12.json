@@ -1,0 +1,10 @@
+[
+  {
+    "op": "tables"
+  },
+  {
+    "op": "table_sample",
+    "gap": 2,
+    "spaces": 2
+  }
+]
